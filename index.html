@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Word Hunt</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
+
+        :root {
+            --primary: #6366f1;
+            --secondary: #a855f7;
+            --accent: #10b981;
+            --bg: #0f172a;
+            --card: #1e293b;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background-color: var(--bg);
+            color: #f8fafc;
+            margin: 0;
+            overflow-x: hidden;
+        }
+
+        .glass-card {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .grid-cell {
+            aspect-ratio: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 1.25rem;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            user-select: none;
+        }
+
+        .grid-cell:hover {
+            background: rgba(99, 102, 241, 0.2);
+            transform: scale(1.05);
+        }
+
+        .grid-cell.selected {
+            background: var(--primary) !important;
+            color: white !important;
+            box-shadow: 0 0 15px var(--primary);
+            z-index: 10;
+        }
+
+        .grid-cell.found {
+            background: var(--accent);
+            color: white;
+        }
+
+        .word-badge {
+            transition: all 0.3s ease;
+        }
+
+        .word-badge.done {
+            background: var(--accent) !important;
+            text-decoration: line-through;
+            opacity: 0.6;
+        }
+
+        .timer-progress {
+            transition: width 0.1s linear;
+        }
+
+        .game-layout {
+            display: flex;
+            flex-direction: row;
+            gap: 2rem;
+            align-items: flex-start;
+        }
+
+        @media (max-width: 768px) {
+            .game-layout {
+                flex-direction: column;
+                align-items: center;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <div class="max-w-6xl w-full">
+        <!-- SETUP SCREEN -->
+        <div id="setup-screen" class="glass-card p-8 rounded-[32px] shadow-2xl max-w-lg mx-auto text-center">
+            <h1 class="text-5xl font-extrabold mb-2 bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-purple-400">
+                Word Hunt
+            </h1>
+            <p class="text-slate-400 mb-8">Fokus, dan temukan kata pertamamu!</p>
+
+            <!-- 1. Pilih Mode -->
+            <div id="step-1">
+                <p class="text-sm font-semibold text-slate-300 mb-4 tracking-wider">Mode Permainan</p>
+                <div class="grid grid-cols-2 gap-4 mb-6">
+                    <button onclick="selectMode('single')" class="p-4 rounded-2xl border-2 border-slate-700 hover:border-indigo-500 bg-slate-800/50 transition-all group">
+                        <div class="text-2xl mb-1">👤</div>
+                        <div class="font-bold">Tunggal</div>
+                        <div class="text-xs text-slate-500">2.5 Menit/Ronde</div>
+                    </button>
+                    <button onclick="selectMode('battle')" class="p-4 rounded-2xl border-2 border-slate-700 hover:border-purple-500 bg-slate-800/50 transition-all group">
+                        <div class="text-2xl mb-1">⚔️</div>
+                        <div class="font-bold">Tanding</div>
+                        <div class="text-xs text-slate-500">25 Detik/Giliran</div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. Input Nama & Kata -->
+            <div id="step-2" class="hidden animate-in fade-in duration-500">
+                <input type="text" id="p1Name" placeholder="Pemain 1" class="w-full bg-slate-900/50 border border-slate-700 p-3 rounded-xl mb-3 focus:ring-2 focus:ring-indigo-500 outline-none">
+                <input type="text" id="p2Name" placeholder="Pemain 2" class="hidden w-full bg-slate-900/50 border border-slate-700 p-3 rounded-xl mb-3 focus:ring-2 focus:ring-purple-500 outline-none">
+                
+                <p class="text-m text-slate-400 mt-4 mb-2"><b>Daftar Kata:</b></p>
+				
+                <textarea id="wordInput" placeholder="Ketik/salin kata-kata di sini..." class="w-full bg-slate-900/50 border border-slate-700 p-3 rounded-xl h-24 focus:ring-2 focus:ring-emerald-500 outline-none"></textarea>
+                <p class="text-sm text-left text-slate-400 mb-4">Petunjuk:<br>- Masukkan 5-10 buah kata, pisahkan dengan menggunakan koma.<br>- Contoh: puasa, imsak, sahur, kurma, tarawih, dll.</p>
+                <button onclick="initGame()" class="w-full py-4 bg-gradient-to-r from-indigo-600 to-purple-600 rounded-xl font-bold text-lg shadow-lg hover:opacity-90 transition-opacity">
+                    MULAI PERMAINAN
+                </button>
+                <button onclick="resetSetup()" class="mt-4 text-slate-500 text-sm hover:text-white transition-colors">← Kembali</button>
+            </div>
+
+            <div class="mt-12 text-slate-600 text-xs font-medium">
+                Dibuat oleh:<br><b>Dede Ardi Hikmatulloh, S.Th.I</b><br>© 2025 - Portal PAI Dasar
+            </div>
+        </div>
+
+        <!-- GAME SCREEN -->
+        <div id="game-screen" class="hidden">
+            <div class="game-layout">
+                <div class="flex-1 glass-card p-6 rounded-[32px] shadow-2xl">
+                    <div id="grid-container" class="grid grid-cols-10 gap-2 bg-slate-900/50 p-3 rounded-2xl border border-slate-700">
+                        <!-- Grid cells -->
+                    </div>
+                </div>
+
+                <div class="w-full md:w-80 flex flex-col gap-6">
+                    <div class="glass-card p-6 rounded-3xl shadow-xl">
+                        <div class="flex justify-between items-end mb-2">
+                            <div>
+                                <p class="text-xs text-slate-400 tracking-tighter">Status Permainan</p>
+                                <h2 id="display-player" class="text-xl font-bold text-indigo-400">-</h2>
+                            </div>
+                            <div id="display-score" class="text-right">
+                                <span class="text-2xl font-black">0</span><span class="text-slate-500 text-sm">/0</span>
+                            </div>
+                        </div>
+                        <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden">
+                            <div id="timer-bar" class="timer-progress h-full bg-gradient-to-r from-indigo-500 to-emerald-500 w-full"></div>
+                        </div>
+                        <p id="timer-text" class="text-center text-xs mt-2 text-slate-500 font-mono">00:00</p>
+                    </div>
+
+                    <div class="glass-card p-6 rounded-3xl shadow-xl flex-1">
+                        <h3 class="font-bold text-sm mb-4 text-slate-300">Daftar Kata:</h3>
+                        <div id="word-list" class="flex flex-wrap gap-2">
+                            <!-- Word badges -->
+                        </div>
+                        <button onclick="checkWord()" class="w-full mt-8 py-3 bg-emerald-600 hover:bg-emerald-500 rounded-xl font-bold shadow-lg transition-colors">
+                            PERIKSA
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL NOTIFIKASI -->
+    <div id="modal-overlay" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm hidden z-50 flex items-center justify-center p-6">
+        <div class="bg-slate-800 border border-slate-700 p-8 rounded-[32px] max-w-sm w-full text-center shadow-2xl">
+            <div id="modal-icon" class="text-5xl mb-4">📢</div>
+            <h2 id="modal-title" class="text-2xl font-bold mb-2">Notifikasi</h2>
+            <div id="modal-body" class="text-slate-400 mb-6 space-y-2"></div>
+            <button id="modal-btn" onclick="closeModal()" class="w-full py-3 bg-indigo-600 rounded-xl font-bold hover:bg-indigo-500 transition-colors">
+                Lanjut
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // Global Game State
+        let gameMode = 'single';
+        let words = [];
+        let foundWords = [];
+        let selectedCells = [];
+        let gridData = [];
+        let gameTimerInterval = null;
+        let timeLeft = 0;
+        let maxTime = 0;
+        let currentPlayer = 1;
+        let gameActive = false;
+        let startTime = 0;
+        const GRID_SIZE = 10;
+
+        // Player Stats for Battle Mode
+        let p1Score = 0;
+        let p2Score = 0;
+        let p1TimeUsed = 0;
+        let p2TimeUsed = 0;
+
+        function selectMode(mode) {
+            gameMode = mode;
+            document.getElementById('step-1').classList.add('hidden');
+            document.getElementById('step-2').classList.remove('hidden');
+            const p2Input = document.getElementById('p2Name');
+            if(mode === 'battle') p2Input.classList.remove('hidden');
+            else p2Input.classList.add('hidden');
+        }
+
+        function resetSetup() {
+            document.getElementById('step-1').classList.remove('hidden');
+            document.getElementById('step-2').classList.add('hidden');
+        }
+
+        function showModal(title, body, icon = '📢', btnText = 'Lanjut', callback = null) {
+            document.getElementById('modal-title').innerText = title;
+            document.getElementById('modal-body').innerHTML = body; // Use innerHTML for formatting
+            document.getElementById('modal-icon').innerText = icon;
+            document.getElementById('modal-btn').innerText = btnText;
+            document.getElementById('modal-overlay').classList.remove('hidden');
+            window.modalCallback = callback;
+        }
+
+        function closeModal() {
+            document.getElementById('modal-overlay').classList.add('hidden');
+            if (window.modalCallback) {
+                const cb = window.modalCallback;
+                window.modalCallback = null;
+                cb();
+            }
+        }
+
+        function initGame() {
+            const rawWords = document.getElementById('wordInput').value.toUpperCase();
+            words = rawWords.split(',').map(w => w.trim()).filter(w => w.length > 2);
+
+            if (words.length < 5 || words.length > 10) {
+                showModal("Gagal!", "Harap masukkan 5 sampai 10 kata.", "⚠️");
+                return;
+            }
+
+            document.getElementById('setup-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+
+            buildGrid();
+            renderWords();
+            updateUIInfo();
+            resetTimerData();
+
+            const p1 = document.getElementById('p1Name').value || "Pemain 1";
+            showModal("Siap?", `Klik tombol 'lanjut' untuk memulai permainan!`, "🎮", "Lanjut", () => {
+                gameActive = true;
+                startTime = Date.now();
+                startGameLoop();
+            });
+        }
+
+        function buildGrid() {
+            gridData = Array(GRID_SIZE).fill().map(() => Array(GRID_SIZE).fill(''));
+            words.forEach(word => {
+                let placed = false;
+                let attempts = 0;
+                while (!placed && attempts < 150) {
+                    const dir = Math.floor(Math.random() * 3);
+                    const r = Math.floor(Math.random() * GRID_SIZE);
+                    const c = Math.floor(Math.random() * GRID_SIZE);
+                    if (checkPlacement(word, r, c, dir)) {
+                        placeWord(word, r, c, dir);
+                        placed = true;
+                    }
+                    attempts++;
+                }
+            });
+
+            const az = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+            const container = document.getElementById('grid-container');
+            container.innerHTML = '';
+            for (let r = 0; r < GRID_SIZE; r++) {
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    if (!gridData[r][c]) gridData[r][c] = az[Math.floor(Math.random() * 26)];
+                    const cell = document.createElement('div');
+                    cell.className = 'grid-cell text-slate-300 rounded-lg bg-slate-800/40';
+                    cell.innerText = gridData[r][c];
+                    cell.onclick = () => onCellClick(cell, r, c);
+                    container.appendChild(cell);
+                }
+            }
+        }
+
+        function checkPlacement(word, r, c, dir) {
+            let dr = dir === 0 ? 0 : 1;
+            let dc = dir === 1 ? 0 : 1;
+            if (dir === 2) { dr = 1; dc = 1; }
+            if (r + dr * word.length > GRID_SIZE || c + dc * word.length > GRID_SIZE) return false;
+            for (let i = 0; i < word.length; i++) {
+                let cell = gridData[r + i * dr][c + i * dc];
+                if (cell && cell !== word[i]) return false;
+            }
+            return true;
+        }
+
+        function placeWord(word, r, c, dir) {
+            let dr = dir === 0 ? 0 : 1;
+            let dc = dir === 1 ? 0 : 1;
+            if (dir === 2) { dr = 1; dc = 1; }
+            for (let i = 0; i < word.length; i++) {
+                gridData[r + i * dr][c + i * dc] = word[i];
+            }
+        }
+
+        function onCellClick(el, r, c) {
+            if (!gameActive) return;
+            const idx = selectedCells.findIndex(sc => sc.r === r && sc.c === c);
+            if (idx > -1) {
+                selectedCells.splice(idx, 1);
+                el.classList.remove('selected');
+            } else {
+                selectedCells.push({ r, c, char: el.innerText, el: el });
+                el.classList.add('selected');
+            }
+        }
+
+        function checkWord() {
+            if (!gameActive || selectedCells.length === 0) return;
+            const str = selectedCells.map(s => s.char).join('');
+            const revStr = str.split('').reverse().join('');
+            let match = "";
+            if (words.includes(str) && !foundWords.includes(str)) match = str;
+            else if (words.includes(revStr) && !foundWords.includes(revStr)) match = revStr;
+
+            if (match) {
+                foundWords.push(match);
+                if(gameMode === 'battle') {
+                    if(currentPlayer === 1) p1Score++;
+                    else p2Score++;
+                }
+                
+                selectedCells.forEach(s => {
+                    s.el.classList.remove('selected');
+                    s.el.classList.add('found');
+                });
+                selectedCells = [];
+                renderWords();
+                updateUIInfo();
+
+                if (foundWords.length === words.length) {
+                    endGame(true);
+                } else {
+                    gameActive = false;
+                    clearInterval(gameTimerInterval);
+                    
+                    // Track time used per turn in battle mode
+                    if(gameMode === 'battle') {
+                        if(currentPlayer === 1) p1TimeUsed += (maxTime - timeLeft);
+                        else p2TimeUsed += (maxTime - timeLeft);
+                    }
+
+                    showModal("Tepat!", `Kamu berhasil menemukan kata: ${match}!`, "✅", "Lanjut", () => {
+                        if (gameMode === 'battle') nextTurn();
+                        else { gameActive = true; startGameLoop(); }
+                    });
+                }
+            } else {
+                gameActive = false;
+                clearInterval(gameTimerInterval);
+                
+                if(gameMode === 'battle') {
+                    if(currentPlayer === 1) p1TimeUsed += (maxTime - timeLeft);
+                    else p2TimeUsed += (maxTime - timeLeft);
+                }
+
+                showModal("Salah!", "Kata yang kamu temukan tidak ada dalam daftar!", "❌", "Kembali", () => {
+                    if (gameMode === 'battle') nextTurn();
+                    else { gameActive = true; startGameLoop(); }
+                });
+                clearSelection();
+            }
+        }
+
+        function endGame(isWin) {
+            gameActive = false;
+            clearInterval(gameTimerInterval);
+            const p1 = document.getElementById('p1Name').value || "Pemain 1";
+            const p2 = document.getElementById('p2Name').value || "Pemain 2";
+
+            if (gameMode === 'single') {
+                const totalSeconds = Math.floor((Date.now() - startTime) / 1000);
+                const mins = Math.floor(totalSeconds / 60);
+                const secs = totalSeconds % 60;
+                const timeStr = `${mins} menit ${secs} detik`;
+                
+                showModal(
+                    "Permainan Selesai!", 
+                    `<div class='text-left bg-slate-900/50 p-4 rounded-2xl border border-slate-700 mt-2'>
+                        <p>👤 Nama Pemain: <span class='text-white font-bold'>${p1}</span></p>
+                        <p>🎯 Perolehan Poin: <span class='text-emerald-400 font-bold'>${foundWords.length}/${words.length}</span></p>
+                        <p>⏱️ Waktu: <span class='text-indigo-400 font-bold'>${timeStr}</span></p>
+                     </div>`,
+                    "🏆", 
+                    "Main Lagi", 
+                    () => location.reload()
+                );
+            } else {
+                // Battle mode end logic
+                if(currentPlayer === 1) p1TimeUsed += (maxTime - timeLeft);
+                else p2TimeUsed += (maxTime - timeLeft);
+
+                let winner = "";
+                let winDetails = "";
+
+                if (p1Score > p2Score) {
+                    winner = p1;
+                } else if (p2Score > p1Score) {
+                    winner = p2;
+                } else {
+                    // Tie-break by time
+                    winner = p1TimeUsed < p2TimeUsed ? p1 : p2;
+                    if(p1TimeUsed === p2TimeUsed) winner = "Seri!";
+                }
+
+                showModal(
+                    "Hasil Pertandingan", 
+                    `<div class='text-left space-y-4'>
+                        <div class='bg-slate-900/50 p-3 rounded-xl border border-indigo-500/30'>
+                            <p class='text-xs text-slate-500'>${p1}</p>
+                            <p class='text-lg font-bold'>Skor: ${p1Score} | <span class='text-sm font-normal'> Waktu: ${p1TimeUsed.toFixed(1)} detik</span></p>
+                        </div>
+                        <div class='bg-slate-900/50 p-3 rounded-xl border border-purple-500/30'>
+                            <p class='text-xs text-slate-500'>${p2}</p>
+                            <p class='text-lg font-bold'>Skor: ${p2Score} | <span class='text-sm font-normal'> Waktu: ${p2TimeUsed.toFixed(1)} detiks</span></p>
+                        </div>
+                        <div class='text-center pt-2'>
+                            <p class='text-xs text-slate-400'>PEMENANG:</p>
+                            <p class='text-2xl font-black text-emerald-400'>${winner}</p>
+                        </div>
+                     </div>`,
+                    "🏆", 
+                    "Selesai", 
+                    () => location.reload()
+                );
+            }
+        }
+
+        function clearSelection() {
+            selectedCells.forEach(s => s.el.classList.remove('selected'));
+            selectedCells = [];
+        }
+
+        function resetTimerData() {
+            timeLeft = (gameMode === 'single') ? 150 : 25;
+            maxTime = timeLeft;
+            updateTimerDisplay();
+        }
+
+        function startGameLoop() {
+            if (gameTimerInterval) clearInterval(gameTimerInterval);
+            gameTimerInterval = setInterval(() => {
+                if (!gameActive) return;
+                timeLeft -= 0.1;
+                if (timeLeft <= 0) {
+                    timeLeft = 0;
+                    gameActive = false;
+                    clearInterval(gameTimerInterval);
+                    handleTimeOut();
+                }
+                updateTimerDisplay();
+            }, 100);
+        }
+
+        function handleTimeOut() {
+            if (gameMode === 'battle') {
+                if(currentPlayer === 1) p1TimeUsed += maxTime;
+                else p2TimeUsed += maxTime;
+                
+                showModal("Waktu Habis!", "Giliran pemain berikutnya yang bermain.", "⏳", "Ganti", () => nextTurn());
+            } else {
+                endGame(false);
+            }
+        }
+
+        function nextTurn() {
+            currentPlayer = (currentPlayer === 1) ? 2 : 1;
+            clearSelection();
+            updateUIInfo();
+            resetTimerData();
+            gameActive = false;
+            if (gameTimerInterval) clearInterval(gameTimerInterval);
+
+            const nextName = currentPlayer === 1 ? 
+                (document.getElementById('p1Name').value || "Pemain 1") : 
+                (document.getElementById('p2Name').value || "Pemain 2");
+            
+            showModal(`Giliran ${nextName}`, "Klik tombol 'lanjut' untuk memulai permainan!", "⚔️", "Lanjut", () => {
+                gameActive = true;
+                startGameLoop();
+            });
+        }
+
+        function updateTimerDisplay() {
+            const bar = document.getElementById('timer-bar');
+            const text = document.getElementById('timer-text');
+            const percent = Math.max(0, (timeLeft / maxTime) * 100);
+            bar.style.width = percent + "%";
+            const displayTime = Math.max(0, timeLeft);
+            const mins = Math.floor(displayTime / 60);
+            const secs = Math.floor(displayTime % 60);
+            text.innerText = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }
+
+        function updateUIInfo() {
+            const p1 = document.getElementById('p1Name').value || "Pemain 1";
+            const p2 = document.getElementById('p2Name').value || "Pemain 2";
+            const displayPlayer = document.getElementById('display-player');
+            const displayScore = document.getElementById('display-score');
+            if (gameMode === 'single') {
+                displayPlayer.innerText = p1;
+            } else {
+                displayPlayer.innerText = (currentPlayer === 1 ? p1 : p2);
+                displayPlayer.style.color = currentPlayer === 1 ? '#6366f1' : '#a855f7';
+            }
+            displayScore.innerHTML = `<span class="text-2xl font-black text-white">${foundWords.length}</span><span class="text-slate-500 text-sm">/${words.length}</span>`;
+        }
+
+        function renderWords() {
+            const container = document.getElementById('word-list');
+            container.innerHTML = '';
+            words.forEach(w => {
+                const badge = document.createElement('div');
+                badge.className = `word-badge px-3 py-1 bg-slate-800 border border-slate-700 rounded-full text-xs font-bold ${foundWords.includes(w) ? 'done' : 'text-slate-300'}`;
+                badge.innerText = w;
+                container.appendChild(badge);
+            });
+        }
+    </script>
+</body>
+</html>
